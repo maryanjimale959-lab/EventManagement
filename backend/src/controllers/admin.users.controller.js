@@ -6,6 +6,7 @@ import EventRegistration from "../models/EventRegistration.js";
 import Event from "../models/Event.js";
 import { sendAccountCredentialsEmail } from "../config/mailer.js";
 import { logActivity } from "../utils/activityLog.js";
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "../utils/security.js";
 
 const formatError = (code, message) => ({ error: { code, message } });
 
@@ -119,8 +120,8 @@ export const createUser = async (req, res, next) => {
     if (!isValidEmail(email)) {
       return res.status(400).json(formatError("VALIDATION_ERROR", "Invalid email format"));
     }
-    if (password && String(password).length < 6) {
-      return res.status(400).json(formatError("VALIDATION_ERROR", "Password must be at least 6 characters"));
+    if (password && !isStrongPassword(String(password))) {
+      return res.status(400).json(formatError("VALIDATION_ERROR", PASSWORD_POLICY_MESSAGE));
     }
     if (await User.findOne({ email })) {
       return res.status(409).json(formatError("EMAIL_EXISTS", "Email is already registered"));
@@ -215,7 +216,19 @@ export const updateUser = async (req, res, next) => {
       if (String(req.params.userId) === String(req.user.userId) && req.body.role !== "admin") {
         return res.status(400).json(formatError("VALIDATION_ERROR", "You cannot remove your own admin role"));
       }
+      const existingTarget = await User.findById(req.params.userId).select("role").lean();
+      if (existingTarget?.role === "admin" && req.body.role !== "admin") {
+        const activeAdmins = await User.countDocuments({ role: "admin", isActive: { $ne: false } });
+        if (activeAdmins <= 1) {
+          return res.status(400).json(formatError("VALIDATION_ERROR", "At least one admin must stay active"));
+        }
+      }
       updates.role = req.body.role;
+    }
+
+    // Role or email changes invalidate existing sessions so old privileges cannot persist.
+    if (updates.role || updates.email) {
+      updates.refreshTokens = [];
     }
 
     if (updates.educationLevel && !EDUCATION_LEVELS.includes(updates.educationLevel)) {
@@ -249,8 +262,8 @@ export const updateUser = async (req, res, next) => {
 export const setUserPassword = async (req, res, next) => {
   try {
     const { password, sendEmail = false } = req.body || {};
-    if (password && String(password).length < 6) {
-      return res.status(400).json(formatError("VALIDATION_ERROR", "Password must be at least 6 characters"));
+    if (password && !isStrongPassword(String(password))) {
+      return res.status(400).json(formatError("VALIDATION_ERROR", PASSWORD_POLICY_MESSAGE));
     }
 
     const user = await User.findById(req.params.userId);
@@ -258,8 +271,10 @@ export const setUserPassword = async (req, res, next) => {
 
     const plainPassword = password || generatePassword();
     user.passwordHash = await bcrypt.hash(plainPassword, 10);
-    // A password reset ends every existing session for that account.
+    // A password reset ends every existing session and clears any login lockout.
     user.refreshTokens = [];
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
     await user.save();
 
     let delivered = false;
@@ -320,6 +335,10 @@ export const setUserStatus = async (req, res, next) => {
 
     user.isActive = isActive;
     if (!isActive) user.refreshTokens = [];
+    else {
+      user.failedLoginAttempts = 0;
+      user.lockUntil = null;
+    }
     await user.save();
 
     await logActivity({

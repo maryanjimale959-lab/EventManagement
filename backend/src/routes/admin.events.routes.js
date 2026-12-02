@@ -18,6 +18,7 @@ import {
 import { requireAuth } from "../middleware/auth.js";
 import requireRole from "../middleware/role.js";
 import upload, { handleUploadErrors } from "../middleware/upload.js";
+import { adminActionLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -25,7 +26,7 @@ const router = Router();
 // everything that changes data stays admin-only.
 router.get("/", requireAuth, requireRole("admin", "photographer"), listAllEvents);
 
-router.post("/", requireAuth, requireRole("admin"), createEvent);
+router.post("/", requireAuth, requireRole("admin"), adminActionLimiter, createEvent);
 router.get("/photographers", requireAuth, requireRole("admin"), listPhotographers);
 router.get("/trash", requireAuth, requireRole("admin"), listTrashedEvents);
 router.get("/:eventId/registrations", requireAuth, requireRole("admin"), listEventRegistrations);
@@ -55,6 +56,6 @@ router.post(
 );
 // DELETE moves an event to the trash; permanent really removes it.
 router.delete("/:eventId", requireAuth, requireRole("admin"), deleteEvent);
-router.delete("/:eventId/permanent", requireAuth, requireRole("admin"), purgeEvent);
+router.delete("/:eventId/permanent", requireAuth, requireRole("admin"), adminActionLimiter, purgeEvent);
 
 export default router;

@@ -52,3 +52,29 @@ export const contactLimiter = rateLimit({
     "Too many messages sent. Please try again in a few minutes."
   ),
 });
+
+// Prevents a compromised or spam organizer account from flooding the platform with fake events.
+export const eventCreateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: skipInTests,
+  handler: limitHandler(
+    "TOO_MANY_ATTEMPTS",
+    "You have created too many events recently. Please wait before publishing another."
+  ),
+});
+
+// Protects sensitive admin mutations (user creation, password resets, permanent deletes).
+export const adminActionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: skipInTests,
+  handler: limitHandler(
+    "TOO_MANY_ATTEMPTS",
+    "Too many administrative actions in a short period. Please slow down."
+  ),
+});

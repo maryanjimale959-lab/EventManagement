@@ -3,11 +3,21 @@ import jwt from "jsonwebtoken";
 import User, { toUserDTO } from "../models/User.js";
 import { signAccessToken, signRefreshToken } from "../utils/token.js";
 import { logActivity } from "../utils/activityLog.js";
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "../utils/security.js";
 
 const formatError = (code, message) => ({ error: { code, message } });
 
 const isValidEmail = (email) => /\S+@\S+\.\S+/.test(email);
-const isValidPassword = (pwd) => typeof pwd === "string" && pwd.length >= 6;
+const MAX_FAILED_LOGINS = 5;
+const LOCK_MINUTES = 15;
+const MAX_SESSIONS = 10;
+
+const appendSession = (user, refreshToken) => {
+  user.refreshTokens.push(refreshToken);
+  if (user.refreshTokens.length > MAX_SESSIONS) {
+    user.refreshTokens = user.refreshTokens.slice(-MAX_SESSIONS);
+  }
+};
 
 export const register = async (req, res, next) => {
   try {
@@ -18,8 +28,8 @@ export const register = async (req, res, next) => {
     if (!isValidEmail(email)) {
       return res.status(400).json(formatError("VALIDATION_ERROR", "Invalid email format"));
     }
-    if (!isValidPassword(password)) {
-      return res.status(400).json(formatError("VALIDATION_ERROR", "Password must be at least 6 characters"));
+    if (!isStrongPassword(password)) {
+      return res.status(400).json(formatError("VALIDATION_ERROR", PASSWORD_POLICY_MESSAGE));
     }
 
     const existing = await User.findOne({ email: email.toLowerCase() });
@@ -46,21 +56,55 @@ export const register = async (req, res, next) => {
  * Each sign-in door only opens for its own roles. An admin cannot sign in on
  * the public form even with correct credentials, and vice versa, so the realms
  * stay genuinely separate rather than merely hidden in the UI.
+ *
+ * Also enforces per-account lockout after 5 consecutive failed attempts (15m).
  */
 const loginForRoles = (allowedRoles) => async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
-    if (!email || !password) {
+    if (!email || !password || typeof email !== "string" || typeof password !== "string") {
       return res.status(400).json(formatError("VALIDATION_ERROR", "email and password are required"));
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
     if (!user) {
       return res.status(401).json(formatError("INVALID_CREDENTIALS", "Invalid email or password"));
     }
 
+    // Check active account lockout before checking password.
+    if (user.lockUntil && new Date(user.lockUntil).getTime() > Date.now()) {
+      const minutesLeft = Math.max(1, Math.ceil((new Date(user.lockUntil).getTime() - Date.now()) / 60000));
+      return res.status(423).json(
+        formatError(
+          "ACCOUNT_LOCKED",
+          `Too many failed sign-in attempts. This account is temporarily locked for ${minutesLeft} minute${minutesLeft === 1 ? "" : "s"}.`
+        )
+      );
+    }
+
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
+      user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+      if (user.failedLoginAttempts >= MAX_FAILED_LOGINS) {
+        user.lockUntil = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
+        user.failedLoginAttempts = 0;
+        await user.save();
+        await logActivity({
+          actor: { userId: user._id, role: user.role, email: user.email },
+          action: "auth.account_locked",
+          summary: `Locked ${user.role} account ${user.email} for ${LOCK_MINUTES} minutes after ${MAX_FAILED_LOGINS} failed logins`,
+          targetType: "user",
+          targetId: user._id,
+          targetLabel: user.fullName,
+        });
+        return res.status(423).json(
+          formatError(
+            "ACCOUNT_LOCKED",
+            `Too many failed sign-in attempts. This account is temporarily locked for ${LOCK_MINUTES} minutes.`
+          )
+        );
+      }
+      await user.save();
       return res.status(401).json(formatError("INVALID_CREDENTIALS", "Invalid email or password"));
     }
 
@@ -76,13 +120,26 @@ const loginForRoles = (allowedRoles) => async (req, res, next) => {
       );
     }
 
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
     user.lastLoginAt = new Date();
 
     const accessToken = signAccessToken({ userId: user._id, role: user.role, email: user.email });
     const refreshToken = signRefreshToken({ userId: user._id, role: user.role, email: user.email });
 
-    user.refreshTokens.push(refreshToken);
+    appendSession(user, refreshToken);
     await user.save();
+
+    if (user.role === "admin" || user.role === "organizer") {
+      await logActivity({
+        actor: { userId: user._id, role: user.role, email: user.email },
+        action: "auth.login",
+        summary: `${user.role === "admin" ? "Admin" : "Organizer"} signed in (${user.email})`,
+        targetType: "user",
+        targetId: user._id,
+        targetLabel: user.fullName,
+      });
+    }
 
     return res.json({
       user: toUserDTO(user.toObject()),
@@ -125,8 +182,8 @@ export const adminSignup = async (req, res, next) => {
     if (!isValidEmail(email)) {
       return res.status(400).json(formatError("VALIDATION_ERROR", "Invalid email format"));
     }
-    if (!isValidPassword(password)) {
-      return res.status(400).json(formatError("VALIDATION_ERROR", "Password must be at least 6 characters"));
+    if (!isStrongPassword(password)) {
+      return res.status(400).json(formatError("VALIDATION_ERROR", PASSWORD_POLICY_MESSAGE));
     }
     if (await User.findOne({ email })) {
       return res.status(409).json(formatError("EMAIL_EXISTS", "Email is already registered"));

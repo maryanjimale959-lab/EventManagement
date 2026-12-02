@@ -48,6 +48,9 @@ const userSchema = new mongoose.Schema({
   avatarPublicId: { type: String, default: "" },
 
   refreshTokens: [{ type: String }],
+  // Account lockout against credential-stuffing / brute-force attacks.
+  failedLoginAttempts: { type: Number, default: 0 },
+  lockUntil: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

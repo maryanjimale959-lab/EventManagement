@@ -1,22 +1,35 @@
+﻿const HU_LOGO_LOCAL = "/media/hu/hu-logo.png";
+const HU_LOGO_REMOTE = "https://hu.edu.so/static/img/public/hu_official_logo_without_text-and_bg_png.png";
+
 /**
- * The one mark and wordmark used wherever the product names itself, so the
- * public site and the consoles share one identity.
+ * Hormuud University Events mark + wordmark used across the public site and consoles.
  */
-export function LogoMark({ size = 28, className = "" }) {
+export function LogoMark({ size = 34, className = "" }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <rect width="32" height="32" rx="9" className="fill-slate-950 dark:fill-white" />
-      <path d="M11.5 8.5v15M21.5 8.5 13 16l8.5 7.5" className="stroke-white dark:stroke-slate-950" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <img
+      src={HU_LOGO_LOCAL}
+      onError={(e) => {
+        if (e.currentTarget.src !== HU_LOGO_REMOTE) e.currentTarget.src = HU_LOGO_REMOTE;
+      }}
+      alt="Hormuud University"
+      width={size}
+      height={size}
+      className={`shrink-0 object-contain rounded-lg ${className}`}
+      style={{ width: size, height: size }}
+    />
   );
 }
 
-export default function Logo({ size = 28, label, className = "" }) {
+export default function Logo({ size = 34, label, className = "" }) {
   return (
     <span className={`inline-flex items-center gap-2.5 text-slate-900 dark:text-white ${className}`}>
       <LogoMark size={size} />
-      <span className="brand-word">Kulan</span>
-      {label && <span className="badge badge-neutral">{label}</span>}
+      <span className="flex flex-col leading-none">
+        <span className="brand-word !text-lg tracking-tight">Hormuud</span>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#5fa889]">
+          {label || "University Events"}
+        </span>
+      </span>
     </span>
   );
 }

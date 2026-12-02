@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import requireRole from "../middleware/role.js";
-import { checkInLimiter } from "../middleware/rateLimit.js";
+import { checkInLimiter, eventCreateLimiter } from "../middleware/rateLimit.js";
 import {
   getOrganizerDashboard,
   listOrganizerEvents,
@@ -24,7 +24,7 @@ router.use(requireAuth, requireRole("organizer", "admin"));
 
 router.get("/dashboard", getOrganizerDashboard);
 router.get("/events", listOrganizerEvents);
-router.post("/events", createOrganizerEvent);
+router.post("/events", eventCreateLimiter, createOrganizerEvent);
 router.patch("/events/:eventId", updateOrganizerEvent);
 router.delete("/events/:eventId", trashOrganizerEvent);
 router.post("/events/:eventId/check-in/open", (req, res, next) => {

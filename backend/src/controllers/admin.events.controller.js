@@ -7,6 +7,7 @@ import EventRegistration from "../models/EventRegistration.js";
 import { isStorageReady, removeMedia, storeMedia } from "../config/storage.js";
 import { logActivity } from "../utils/activityLog.js";
 import { decideRegistration, applyPayment, seatsTaken } from "../services/registrationService.js";
+import { MAX_PLANS_PER_EVENT, MAX_PLAN_PRICE } from "../utils/security.js";
 
 const formatError = (code, message) => ({ error: { code, message } });
 
@@ -51,13 +52,21 @@ const validateEventPayload = (body, isUpdate = false) => {
     if (!Array.isArray(payload.plans) || payload.plans.length === 0) {
       return { error: formatError("VALIDATION_ERROR", "A premium event needs at least one plan") };
     }
+    if (payload.plans.length > MAX_PLANS_PER_EVENT) {
+      return { error: formatError("VALIDATION_ERROR", `An event can have at most ${MAX_PLANS_PER_EVENT} plans`) };
+    }
     const cleanPlans = [];
+    const seenNames = new Set();
     for (const p of payload.plans) {
       const name = (p?.name || "").trim();
       const price = Number(p?.price);
       if (!name) return { error: formatError("VALIDATION_ERROR", "Every plan needs a name") };
-      if (!Number.isFinite(price) || price < 0) {
-        return { error: formatError("VALIDATION_ERROR", `Plan "${name}" needs a valid price`) };
+      if (seenNames.has(name.toLowerCase())) {
+        return { error: formatError("VALIDATION_ERROR", `Duplicate plan name "${name}" is not allowed`) };
+      }
+      seenNames.add(name.toLowerCase());
+      if (!Number.isFinite(price) || price < 0 || price > MAX_PLAN_PRICE) {
+        return { error: formatError("VALIDATION_ERROR", `Plan "${name}" price must be between 0 and ${MAX_PLAN_PRICE}`) };
       }
       cleanPlans.push({ name, price, description: (p?.description || "").trim() });
     }
@@ -208,10 +217,15 @@ export const updateEvent = async (req, res, next) => {
   }
 };
 
-/** Every event, including drafts and private ones, with counts for the table. */
+/**
+ * Admins see every event with full financial & registration counts.
+ * Photographers only see events assigned to them, without financial figures.
+ */
 export const listAllEvents = async (req, res, next) => {
   try {
-    const events = await Event.find({})
+    const isPhotographer = req.user.role === "photographer";
+    const filter = isPhotographer ? { photographers: req.user.userId } : {};
+    const events = await Event.find(filter)
       .sort({ startDateTime: 1 })
       .populate("photographers", "fullName email avatarUrl")
       .lean();
@@ -248,12 +262,16 @@ export const listAllEvents = async (req, res, next) => {
     return res.json({
       events: events.map((e) => {
         const reg = regBy.get(String(e._id));
-        return {
+        const base = {
           ...e,
           photographers: (e.photographers || []).map(photographerDTO),
           mediaCount: mediaBy.get(String(e._id)) || 0,
           registrationCount: reg?.total || 0,
           attendedCount: reg?.attended || 0,
+        };
+        if (isPhotographer) return base;
+        return {
+          ...base,
           approvedCount: reg?.approved || 0,
           rejectedCount: reg?.rejected || 0,
           pendingApprovalCount: reg?.pendingApproval || 0,

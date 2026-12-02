@@ -9,10 +9,8 @@ const readStoredTheme = () => {
   return stored === "light" || stored === "dark" ? stored : null;
 };
 
-// Light is the product's default rather than a mirror of the OS, so the site
-// looks the same on every machine. A stored choice always wins, and index.html
-// applies the same rule before first paint so there is no flash.
-export const resolveInitialTheme = () => readStoredTheme() || "light";
+// Dark luxury (#121212 + copper) is the default theme; a stored choice always wins.
+export const resolveInitialTheme = () => readStoredTheme() || "dark";
 
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(resolveInitialTheme);

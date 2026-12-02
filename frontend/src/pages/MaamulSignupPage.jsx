@@ -37,6 +37,10 @@ export default function MaamulSignupPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
+      setError("Password must be at least 8 characters and include both letters and numbers.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await adminClient.post("/api/auth/admin/signup", form);

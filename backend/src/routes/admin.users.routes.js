@@ -10,6 +10,7 @@ import {
 } from "../controllers/admin.users.controller.js";
 import { requireAuth } from "../middleware/auth.js";
 import requireRole from "../middleware/role.js";
+import { adminActionLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -17,11 +18,11 @@ const router = Router();
 router.use(requireAuth, requireRole("admin"));
 
 router.get("/", listUsers);
-router.post("/", createUser);
+router.post("/", adminActionLimiter, createUser);
 router.get("/:userId", getUser);
-router.patch("/:userId", updateUser);
-router.patch("/:userId/password", setUserPassword);
-router.patch("/:userId/status", setUserStatus);
-router.delete("/:userId", deleteUser);
+router.patch("/:userId", adminActionLimiter, updateUser);
+router.patch("/:userId/password", adminActionLimiter, setUserPassword);
+router.patch("/:userId/status", adminActionLimiter, setUserStatus);
+router.delete("/:userId", adminActionLimiter, deleteUser);
 
 export default router;

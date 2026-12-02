@@ -3,30 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kulan — Educational, AI &amp; Professional Events Platform</title>
+    <title>Hormuud University Events — Mogadishu, Somalia</title>
     <meta
       name="description"
-      content="Discover premier educational symposiums, artificial intelligence summits, developer hackathons, practical workshops, Islamic studies, and executive business forums."
+      content="Official events, academic conferences, convocations, workshops, and student gatherings at Hormuud University — Mogadishu, Somalia."
     />
-    <meta property="og:title" content="Kulan — Educational, AI &amp; Professional Events Platform" />
-    <meta property="og:description" content="Discover premier educational symposiums, AI summits, developer hackathons, practical workshops, and executive business forums." />
+    <meta property="og:title" content="Hormuud University Events — Mogadishu, Somalia" />
+    <meta property="og:description" content="Official events, academic conferences, convocations, workshops, and student gatherings at Hormuud University — Mogadishu, Somalia." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/images/cover-tech-summit.jpg" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230a0a0c'/%3E%3Cpath d='M11.5 8.5v15M21.5 8.5 13 16l8.5 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
-    />
+    <meta property="og:image" content="/media/hu/graduation-2026.png" />
+    <link rel="icon" type="image/png" href="/media/hu/hu-logo.png" />
     <script>
-      // Apply the theme before first paint, otherwise a dark-mode user sees a
-      // white flash while React boots. Light is the default; a stored dark
-      // choice still wins.
+      // Dark luxury theme is the default (matching Eventia's aesthetic);
+      // a stored "light" choice still wins.
       (function () {
         try {
-          if (localStorage.getItem("ems_theme") === "dark") {
+          if (localStorage.getItem("ems_theme") !== "light") {
             document.documentElement.classList.add("dark");
           }
-        } catch (e) {}
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
       })();
     </script>
   </head>

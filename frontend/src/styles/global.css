@@ -39,29 +39,29 @@
   --color-slate-500: #6b6b74;
   --color-slate-600: #4b4b53;
   --color-slate-700: #35353b;
-  --color-slate-800: #222226;
-  --color-slate-900: #151518;
-  --color-slate-950: #0a0a0c;
+  --color-slate-800: #28282c;
+  --color-slate-900: #1e1e1e;
+  --color-slate-950: #121212;
 
-  /* "brand" is ink now: the primary actions are black, not coloured */
+  /* "brand" is ink now: the primary actions are black/white, with copper for highlights */
   --color-brand-50: #f4f4f5;
   --color-brand-100: #e7e7ea;
   --color-brand-200: #d1d1d6;
   --color-brand-300: #b6b6be;
   --color-brand-400: #9a9aa3;
   --color-brand-500: #6b6b74;
-  --color-brand-600: #151518;
-  --color-brand-700: #0a0a0c;
-  --color-brand-800: #0a0a0c;
-  --color-brand-900: #0a0a0c;
-  --color-brand-950: #0a0a0c;
+  --color-brand-600: #1e1e1e;
+  --color-brand-700: #121212;
+  --color-brand-800: #121212;
+  --color-brand-900: #121212;
+  --color-brand-950: #121212;
 
-  /* The one accent */
-  --color-accent-50: #eef1ff;
-  --color-accent-100: #dde3ff;
-  --color-accent-400: #6f86ff;
-  --color-accent-500: #3d5afe;
-  --color-accent-600: #2b45e0;
+  /* Hormuud University official palette (hu.edu.so): emerald green + cerulean blue */
+  --color-accent-50: #edf8f3;
+  --color-accent-100: #d1efe1;
+  --color-accent-400: #5fa889;
+  --color-accent-500: #148154;
+  --color-accent-600: #0f6843;
 
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
@@ -540,13 +540,16 @@
    for a scroll animation before it becomes readable. */
 .reveal { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: no-preference) {
-  /* Content is visible without JS; once <Reveal> mounts it eases in as it scrolls into view. */
+  /* Directional scroll reveals driven by <Reveal> */
   .reveal {
     opacity: 0;
-    transform: translateY(22px);
-    transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
+    transform: translateY(28px);
+    transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
     transition-delay: var(--reveal-delay, 0ms);
   }
+  .reveal-left { transform: translateX(-32px); }
+  .reveal-right { transform: translateX(32px); }
+  .reveal-scale { transform: scale(0.95) translateY(18px); }
   .reveal.is-visible { opacity: 1; transform: none; }
 }
 
@@ -604,6 +607,122 @@
 
 .link-arrow svg { transition: transform 0.2s var(--ease-out); }
 .link-arrow:hover svg { transform: translateX(4px); }
+
+/* ---------- Eventia-inspired luxury dark + Hormuud University green/blue signature styles ---------- */
+.btn-copper {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white transition-all duration-200;
+  background-color: #148154;
+}
+.btn-copper:hover {
+  background-color: #0f6843;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px -10px rgb(20 129 84 / 0.6);
+}
+
+.eventia-gradient {
+  background: linear-gradient(45deg, #5fa889 0%, #148154 34%, #4a9bc6 68%, #2c85b7 100%);
+  background-size: 220% 220%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: eventiaGradientShift 9s ease-in-out infinite alternate;
+}
+@keyframes eventiaGradientShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eventia-gradient { animation: none; }
+}
+
+.copper-banner {
+  background: linear-gradient(120deg, #0f6843 0%, #148154 55%, #2c85b7 100%);
+  clip-path: polygon(0 4%, 100% 0, 100% 96%, 0 100%);
+}
+
+/* Signature geometric Hormuud University diamond-lattice footer strip */
+.eventia-lattice {
+  height: 22px;
+  background-color: #121212;
+  background-image:
+    linear-gradient(135deg, #148154 25%, transparent 25%),
+    linear-gradient(225deg, #2c85b7 25%, transparent 25%),
+    linear-gradient(45deg, #148154 25%, transparent 25%),
+    linear-gradient(315deg, #5fa889 25%, transparent 25%);
+  background-position: 11px 0, 11px 0, 0 0, 0 0;
+  background-size: 22px 22px;
+  opacity: 0.9;
+}
+
+/* Slow cinematic zoom on the full-bleed hero video */
+.hero-kenburns {
+  animation: heroZoom 22s ease-in-out infinite alternate;
+}
+@keyframes heroZoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+
+/* Masked line-by-line headline entrance */
+.mask-line { overflow: hidden; display: block; }
+.mask-line > span {
+  display: inline-block;
+  animation: maskRise 0.85s var(--ease-out) both;
+}
+@keyframes maskRise {
+  from { opacity: 0; transform: translateY(110%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Hormuud emerald pointer-follow spotlight + subtle 3D tilt (driven by usePointerFx) */
+.eventia-spotlight {
+  position: relative;
+  overflow: hidden;
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.3s var(--ease-out), border-color 0.25s, box-shadow 0.3s;
+}
+.eventia-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(460px circle at var(--mx, 50%) var(--my, 0%), rgb(20 129 84 / 0.28), transparent 58%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+.eventia-spotlight:hover {
+  border-color: rgb(95 168 137 / 0.7);
+  box-shadow: 0 24px 54px -20px rgb(0 0 0 / 0.55);
+}
+.eventia-spotlight:hover::after { opacity: 1; }
+
+/* Smooth FAQ accordion height animation */
+.faq-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s var(--ease-out);
+}
+.faq-body.is-open { grid-template-rows: 1fr; }
+.faq-body > div { overflow: hidden; }
+
+/* Scroll-down indicator pulse */
+.scroll-cue { animation: scrollBob 2.2s ease-in-out infinite; }
+@keyframes scrollBob {
+  0%, 100% { transform: translateY(0); opacity: 0.7; }
+  50% { transform: translateY(7px); opacity: 1; }
+}
+
+/* Full-screen Eventia menu drawer entrance */
+.eventia-drawer {
+  animation: drawerFade 0.28s var(--ease-out) both;
+}
+@keyframes drawerFade {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-kenburns, .mask-line > span, .scroll-cue, .eventia-drawer { animation: none; }
+}
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

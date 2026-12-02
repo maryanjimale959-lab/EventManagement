@@ -4,6 +4,7 @@ import helmet from "helmet";
 import routes from "./routes/index.js";
 import errorHandler from "./middleware/errorHandler.js";
 import { storageDriver, uploadsDir } from "./config/storage.js";
+import { sanitizeRequest } from "./utils/security.js";
 
 const app = express();
 
@@ -24,7 +25,8 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
+app.use(sanitizeRequest);
 
 // Locally stored media is served as static files. Filenames are 32 random hex
 // characters, so URLs are unguessable but not themselves access-controlled -

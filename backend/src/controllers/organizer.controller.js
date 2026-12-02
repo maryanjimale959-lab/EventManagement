@@ -7,6 +7,7 @@ import EventRegistration from "../models/EventRegistration.js";
 import { isStorageReady, removeMedia, storeMedia } from "../config/storage.js";
 import { logActivity } from "../utils/activityLog.js";
 import { decideRegistration, applyPayment, performCheckIn, seatsTaken } from "../services/registrationService.js";
+import { isSafeImageUrl, validatePublishableEvent, MAX_PLANS_PER_EVENT, MAX_PLAN_PRICE } from "../utils/security.js";
 
 const formatError = (code, message) => ({ error: { code, message } });
 
@@ -162,19 +163,40 @@ export const createOrganizerEvent = async (req, res, next) => {
     const cap = parseCapacity(body.capacity);
     if (cap.error) return res.status(400).json(formatError("VALIDATION_ERROR", cap.error));
 
+    if (!isSafeImageUrl(coverImageUrl)) {
+      return res.status(400).json(formatError("VALIDATION_ERROR", "Cover image URL must be a safe https:// link or an uploaded image path."));
+    }
+
     let cleanPlans = [];
     if (isPremium) {
       if (!Array.isArray(plans) || plans.length === 0) {
         return res.status(400).json(formatError("VALIDATION_ERROR", "Premium events require at least one plan"));
       }
+      if (plans.length > MAX_PLANS_PER_EVENT) {
+        return res.status(400).json(formatError("VALIDATION_ERROR", `An event can have at most ${MAX_PLANS_PER_EVENT} plans`));
+      }
+      const seenNames = new Set();
       for (const p of plans) {
         const name = (p?.name || "").trim();
         const price = Number(p?.price);
-        if (!name || isNaN(price) || price < 0) {
-          return res.status(400).json(formatError("VALIDATION_ERROR", "Every plan must have a name and non-negative price"));
+        if (!name || !Number.isFinite(price) || price < 0 || price > MAX_PLAN_PRICE) {
+          return res.status(400).json(formatError("VALIDATION_ERROR", `Every plan must have a name and price between 0 and ${MAX_PLAN_PRICE}`));
         }
+        if (seenNames.has(name.toLowerCase())) {
+          return res.status(400).json(formatError("VALIDATION_ERROR", `Duplicate plan name "${name}" is not allowed`));
+        }
+        seenNames.add(name.toLowerCase());
         cleanPlans.push({ name, price, description: (p?.description || "").trim() });
       }
+    }
+
+    // Publishing directly requires complete event details and a future end time.
+    if (status === "registration-open") {
+      const pubErr = validatePublishableEvent(
+        { title, description, location, coverImageUrl, isPremium: Boolean(isPremium), plans: cleanPlans, endDateTime: end },
+        { checkFutureStart: true }
+      );
+      if (pubErr) return res.status(400).json(formatError("VALIDATION_ERROR", pubErr));
     }
 
     const event = await Event.create({
@@ -198,8 +220,8 @@ export const createOrganizerEvent = async (req, res, next) => {
 
     await logActivity({
       actor: req.user,
-      action: "event.created",
-      summary: `Organizer created event "${event.title}"`,
+      action: status === "registration-open" ? "event.published" : "event.created",
+      summary: `Organizer ${status === "registration-open" ? "published" : "created draft"} event "${event.title}"`,
       targetType: "event",
       targetId: event._id,
       targetLabel: event.title,
@@ -227,6 +249,11 @@ export const updateOrganizerEvent = async (req, res, next) => {
       return res.status(400).json(formatError("VALIDATION_ERROR", "visibility must be public or private"));
     }
 
+    if (body.coverImageUrl !== undefined && !isSafeImageUrl(body.coverImageUrl)) {
+      return res.status(400).json(formatError("VALIDATION_ERROR", "Cover image URL must be a safe https:// link or an uploaded image path."));
+    }
+
+    const previousStatus = event.status;
     for (const key of updatable) {
       if (body[key] !== undefined) {
         if (key === "startDateTime" || key === "endDateTime") {
@@ -247,13 +274,21 @@ export const updateOrganizerEvent = async (req, res, next) => {
       if (!Array.isArray(body.plans) || body.plans.length === 0) {
         return res.status(400).json(formatError("VALIDATION_ERROR", "A premium event needs at least one plan"));
       }
+      if (body.plans.length > MAX_PLANS_PER_EVENT) {
+        return res.status(400).json(formatError("VALIDATION_ERROR", `An event can have at most ${MAX_PLANS_PER_EVENT} plans`));
+      }
       const cleaned = [];
+      const seenNames = new Set();
       for (const p of body.plans) {
         const name = (p?.name || "").trim();
         const price = Number(p?.price);
-        if (!name || !Number.isFinite(price) || price < 0) {
-          return res.status(400).json(formatError("VALIDATION_ERROR", "Every plan must have a name and non-negative price"));
+        if (!name || !Number.isFinite(price) || price < 0 || price > MAX_PLAN_PRICE) {
+          return res.status(400).json(formatError("VALIDATION_ERROR", `Every plan must have a name and price between 0 and ${MAX_PLAN_PRICE}`));
         }
+        if (seenNames.has(name.toLowerCase())) {
+          return res.status(400).json(formatError("VALIDATION_ERROR", `Duplicate plan name "${name}" is not allowed`));
+        }
+        seenNames.add(name.toLowerCase());
         cleaned.push({ name, price, description: (p?.description || "").trim() });
       }
       event.plans = cleaned;
@@ -275,6 +310,21 @@ export const updateOrganizerEvent = async (req, res, next) => {
       return res.status(400).json(formatError("VALIDATION_ERROR", "endDateTime must be after startDateTime"));
     }
 
+    // Re-opening a completed event that already recorded attendance is blocked.
+    if (previousStatus === "completed" && event.status === "registration-open") {
+      const attendedCount = await EventRegistration.countDocuments({ eventId, attended: true });
+      if (attendedCount > 0) {
+        return res.status(409).json(formatError("EVENT_COMPLETED", "This event already has recorded attendance and cannot be reopened."));
+      }
+    }
+
+    // Transitioning a draft to published requires complete event details.
+    const isPublishingNow = previousStatus !== "registration-open" && event.status === "registration-open";
+    if (isPublishingNow) {
+      const pubErr = validatePublishableEvent(event, { checkFutureStart: true });
+      if (pubErr) return res.status(400).json(formatError("VALIDATION_ERROR", pubErr));
+    }
+
     if (body.status !== undefined) {
       event.published = body.status !== "draft";
       // A finished event has no door to keep open.
@@ -285,8 +335,8 @@ export const updateOrganizerEvent = async (req, res, next) => {
 
     await logActivity({
       actor: req.user,
-      action: "event.updated",
-      summary: `Organizer updated event "${event.title}"`,
+      action: isPublishingNow ? "event.published" : "event.updated",
+      summary: `Organizer ${isPublishingNow ? "published" : "updated"} event "${event.title}"`,
       targetType: "event",
       targetId: event._id,
       targetLabel: event.title,
@@ -345,6 +395,15 @@ export const trashOrganizerEvent = async (req, res, next) => {
 
     event.deletedAt = new Date();
     await event.save();
+
+    await logActivity({
+      actor: req.user,
+      action: "event.trashed",
+      summary: `Organizer moved event "${event.title}" to trash`,
+      targetType: "event",
+      targetId: event._id,
+      targetLabel: event.title,
+    });
 
     return res.json({ success: true, eventId: event._id });
   } catch (err) {

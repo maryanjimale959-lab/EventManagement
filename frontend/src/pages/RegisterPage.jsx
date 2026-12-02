@@ -80,7 +80,9 @@ const validateDetails = (form) => {
 const validatePassword = (form) => {
   const errors = {};
   if (!form.password) errors.password = "Password is required";
-  else if (form.password.length < 6) errors.password = "Password must be at least 6 characters";
+  else if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
+    errors.password = "Password must be at least 8 characters and include both letters and numbers";
+  }
 
   if (!form.confirmPassword) errors.confirmPassword = "Please re-enter your password";
   else if (form.confirmPassword !== form.password) errors.confirmPassword = "Passwords do not match";

@@ -92,7 +92,7 @@ export default function OrganizerEventsPage() {
       location: "Elite Hotel, Mogadishu, Somalia",
       startDateTime: toLocalIso(nextWeek),
       endDateTime: toLocalIso(nextWeekEnd),
-      status: "registration-open",
+      status: "draft",
       visibility: "public",
       capacity: "",
       isPremium: false,
@@ -134,6 +134,31 @@ export default function OrganizerEventsPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     setFormError("");
+
+    // Client-side publish guard matching backend security rules.
+    if (form.status === "registration-open") {
+      if (form.title.trim().length < 5) {
+        setFormError("Published events need a clear title (at least 5 characters).");
+        return;
+      }
+      if (form.description.trim().length < 20) {
+        setFormError("Add a full description (at least 20 characters) before publishing this event live.");
+        return;
+      }
+      if (form.location.trim().length < 3) {
+        setFormError("Add a venue or location before publishing this event.");
+        return;
+      }
+      if (form.endDateTime && new Date(form.endDateTime).getTime() <= Date.now()) {
+        setFormError("Cannot publish an event whose end time is already in the past.");
+        return;
+      }
+    }
+    if (form.coverImageUrl && !/^\/(images|uploads)\//.test(form.coverImageUrl.trim()) && !/^https:\/\//i.test(form.coverImageUrl.trim())) {
+      setFormError("Cover image URL must be a safe https:// link or an uploaded image path.");
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {

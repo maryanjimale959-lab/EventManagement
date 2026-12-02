@@ -246,4 +246,92 @@ describe("real-life event logic", () => {
     assert.equal(list.body.registrations[0].qrToken, undefined);
     assert.ok(list.body.registrations[0].registrationCode);
   });
+
+  test("login locks out after 5 failed attempts and blocks NoSQL operator injection", async () => {
+    const bcrypt = (await import("bcrypt")).default;
+    const email = `lock-${stamp}@test.local`;
+    await User.create({
+      fullName: "Lock Target",
+      email,
+      passwordHash: await bcrypt.hash("CorrectPass123", 10),
+      role: "attendee",
+    });
+
+    // NoSQL operator injection is stripped by sanitizeRequest.
+    const inj = await request(app)
+      .post("/api/auth/login")
+      .send({ email: { $ne: "" }, password: { $ne: "" } });
+    assert.equal(inj.status, 400);
+
+    // 4 bad passwords return 401; the 5th locks the account with 423.
+    for (let i = 0; i < 4; i++) {
+      const r = await request(app).post("/api/auth/login").send({ email, password: "WrongPassword1" });
+      assert.equal(r.status, 401);
+    }
+    const fifth = await request(app).post("/api/auth/login").send({ email, password: "WrongPassword1" });
+    assert.equal(fifth.status, 423);
+    assert.equal(fifth.body.error.code, "ACCOUNT_LOCKED");
+
+    // Even the correct password is refused while locked.
+    const locked = await request(app).post("/api/auth/login").send({ email, password: "CorrectPass123" });
+    assert.equal(locked.status, 423);
+  });
+
+  test("deactivated user's active access token is rejected immediately", async () => {
+    const guest = await makeUser("attendee", "Deact Token");
+    await User.findByIdAndUpdate(guest.user._id, { isActive: false });
+    const res = await request(app).get("/api/users/me").set(auth(guest.token));
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, "ACCOUNT_DEACTIVATED");
+  });
+
+  test("organizer cannot publish incomplete events or unsafe cover URLs, and photographer cannot see revenue", async () => {
+    const org = await makeUser("organizer", "Pub Sec Org");
+    const photo = await makeUser("photographer", "Scoped Photo");
+    const start = new Date(Date.now() + day).toISOString();
+    const end = new Date(Date.now() + day + 3600000).toISOString();
+
+    // Unsafe javascript: cover URL is rejected.
+    const badUrl = await request(app)
+      .post("/api/organizer/events")
+      .set(auth(org.token))
+      .send({
+        title: "Unsafe Cover Event",
+        description: "A long enough description for publishing checks.",
+        location: "Mogadishu",
+        coverImageUrl: "javascript:alert(1)",
+        startDateTime: start,
+        endDateTime: end,
+        status: "draft",
+      });
+    assert.equal(badUrl.status, 400);
+
+    // Publishing directly with a missing/short description is rejected.
+    const incomplete = await request(app)
+      .post("/api/organizer/events")
+      .set(auth(org.token))
+      .send({
+        title: "Short Desc Event",
+        description: "Too short",
+        location: "Mogadishu",
+        startDateTime: start,
+        endDateTime: end,
+        status: "registration-open",
+      });
+    assert.equal(incomplete.status, 400);
+
+    // Photographer only sees assigned events and never financial stats.
+    const unassigned = await makeEvent(org.user._id, { title: "Unassigned Secret Event" });
+    const assigned = await makeEvent(org.user._id, {
+      title: "Assigned Photo Event",
+      photographers: [photo.user._id],
+    });
+    const list = await request(app).get("/api/admin/events").set(auth(photo.token));
+    assert.equal(list.status, 200);
+    const ids = list.body.events.map((e) => String(e._id));
+    assert.ok(ids.includes(String(assigned._id)));
+    assert.ok(!ids.includes(String(unassigned._id)));
+    assert.equal(list.body.events[0].revenue, undefined);
+    assert.equal(list.body.events[0].paidCount, undefined);
+  });
 });

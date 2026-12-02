@@ -11,6 +11,7 @@ import Otp, {
 import { sendOtpEmail } from "../config/mailer.js";
 import { signAccessToken, signRefreshToken } from "../utils/token.js";
 import { validateProfile } from "../utils/profileValidation.js";
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "../utils/security.js";
 
 const formatError = (code, message) => ({ error: { code, message } });
 
@@ -32,13 +33,14 @@ const PROFILE_FIELDS = [
 ];
 
 const isValidEmail = (email) => /\S+@\S+\.\S+/.test(email);
-const isValidPassword = (pwd) => typeof pwd === "string" && pwd.length >= 6;
+const isValidPassword = isStrongPassword;
 const normalise = (email) => String(email || "").toLowerCase().trim();
 
 const issueSession = async (user) => {
   const accessToken = signAccessToken({ userId: user._id, role: user.role, email: user.email });
   const refreshToken = signRefreshToken({ userId: user._id, role: user.role, email: user.email });
   user.refreshTokens.push(refreshToken);
+  if (user.refreshTokens.length > 10) user.refreshTokens = user.refreshTokens.slice(-10);
   await user.save();
   return { accessToken, refreshToken };
 };
@@ -65,7 +67,7 @@ const readSignupBody = (body = {}) => {
   if (!email) fields.email = "Email is required";
   else if (!isValidEmail(email)) fields.email = "That email address looks invalid";
   if (!password) fields.password = "Password is required";
-  else if (!isValidPassword(password)) fields.password = "Password must be at least 6 characters";
+  else if (!isValidPassword(password)) fields.password = PASSWORD_POLICY_MESSAGE;
 
   return { fullName, password, email, profile, fields };
 };
